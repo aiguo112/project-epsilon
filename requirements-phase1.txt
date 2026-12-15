@@ -1,0 +1,15 @@
+# Phase 1 dependencies. Not installed during Phase 00.
+# Install only into a project-local virtual environment:
+#   py -3.14 -m venv .venv
+#   .\.venv\Scripts\python -m pip install -r requirements-phase1.txt
+#
+# If the mujoco wheel does not support this Python, create the venv with a
+# Python that the wheel declares. Do not upgrade or replace the system
+# interpreter that already holds torch 2.14.0+cu130.
+
+numpy>=2.4
+scipy>=1.17
+matplotlib>=3.10
+sympy>=1.14
+mujoco>=3.3
+gymnasium>=1.0
