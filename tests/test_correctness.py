@@ -180,6 +180,44 @@ def test_live_wind_changes_the_plant_and_clearing_it_changes_the_plant_again():
     assert abs(windy.pose()["x"] - held) > 1e-4
 
 
+def test_reference_pitch_is_the_attitude_the_acceleration_requires():
+    from delta.reference import figure_eight
+
+    phis = [abs(figure_eight(t).phi) for t in np.linspace(0.0, 3.0, 90)]
+    assert max(phis) > np.deg2rad(3.5)
+    sample = figure_eight(0.4)
+    assert abs(sample.phi - np.arctan2(-sample.ax, sample.az + G)) < 1e-9
+
+
+def test_linear_residual_does_not_turn_heave_into_yaw():
+    from delta.baselines import LinearResidual
+
+    agent = LinearResidual(0.2, 0.0, scales=[0.4, 0.4, 4.5])
+    command = np.array([0.5, 0.5])
+    for _ in range(40):
+        agent.update(np.array([0.0, 2.4, 0.0]), command, 0.0, np.zeros(6))
+    assert abs(agent.comp[2]) < 0.2
+    assert agent.comp[1] > 1.0
+
+
+def test_mujoco_hover_holds_altitude_and_wind_moves_the_vehicle():
+    from delta.mujoco_plant import MujocoPlant
+
+    plant = MujocoPlant(0)
+    plant.set_state(np.array([0.0, 1.0, 0.0, 0.0, 0.0, 0.0]))
+    for _ in range(120):
+        plant.step(np.array([0.5, 0.5]))
+    assert abs(plant.hidden()["x"][1] - 1.0) < 0.05
+    plant.wrench[0] = 0.08
+    origin = plant.hidden()["x"][0]
+    for _ in range(50):
+        plant.step(np.array([0.5, 0.5]))
+    assert plant.hidden()["x"][0] - origin > 0.05
+    frame = plant.render(160, 90)
+    assert frame.shape == (90, 160, 3)
+    assert frame.std() > 5
+
+
 def test_controllers_do_not_read_the_plant_record():
     banned = []
     allowed_view = {"plant.py", "live.py"}

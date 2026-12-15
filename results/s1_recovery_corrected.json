@@ -1,0 +1,111 @@
+{
+  "label": "Corrected pitch-error recovery. Not the registered gate. Position RMSE matches results/registered.",
+  "definition": "Pitch error is the absolute difference from the pitch required by the reference acceleration. Recovery is position error below 0.05 m and that pitch error below 3 degrees for 2 s.",
+  "summary": {
+    "b0": {
+      "recovered_rate": 1.0,
+      "recovery_time_recovered_only": {
+        "mean": 4.571,
+        "lo": 3.989900000000001,
+        "hi": 5.213716666666666,
+        "n": 30
+      },
+      "pitch_error_b": {
+        "mean": 0.02301504788186639,
+        "lo": 0.020380541257472025,
+        "hi": 0.02569202729119451,
+        "n": 30
+      }
+    },
+    "b1": {
+      "recovered_rate": 0.8333333333333334,
+      "recovery_time_recovered_only": {
+        "mean": 5.564000000000001,
+        "lo": 4.57335,
+        "hi": 6.53492,
+        "n": 25
+      },
+      "pitch_error_b": {
+        "mean": 0.03312716449354004,
+        "lo": 0.0294627098937112,
+        "hi": 0.0371103692140141,
+        "n": 30
+      }
+    },
+    "b2": {
+      "recovered_rate": 0.8333333333333334,
+      "recovery_time_recovered_only": {
+        "mean": 5.564000000000001,
+        "lo": 4.57335,
+        "hi": 6.53492,
+        "n": 25
+      },
+      "pitch_error_b": {
+        "mean": 0.03312716449354004,
+        "lo": 0.0294627098937112,
+        "hi": 0.0371103692140141,
+        "n": 30
+      }
+    },
+    "b3": {
+      "recovered_rate": 1.0,
+      "recovery_time_recovered_only": {
+        "mean": 3.657000000000001,
+        "lo": 3.2986666666666675,
+        "hi": 4.084691666666668,
+        "n": 30
+      },
+      "pitch_error_b": {
+        "mean": 0.019581447640353907,
+        "lo": 0.01761099407588433,
+        "hi": 0.02153210427166046,
+        "n": 30
+      }
+    },
+    "b5": {
+      "recovered_rate": 0.8333333333333334,
+      "recovery_time_recovered_only": {
+        "mean": 5.564000000000001,
+        "lo": 4.57335,
+        "hi": 6.53492,
+        "n": 25
+      },
+      "pitch_error_b": {
+        "mean": 0.03312716449354004,
+        "lo": 0.0294627098937112,
+        "hi": 0.0371103692140141,
+        "n": 30
+      }
+    },
+    "b6": {
+      "recovered_rate": 0.9666666666666667,
+      "recovery_time_recovered_only": {
+        "mean": 4.466551724137931,
+        "lo": 3.649568965517241,
+        "hi": 5.304896551724138,
+        "n": 29
+      },
+      "pitch_error_b": {
+        "mean": 0.02409501053664013,
+        "lo": 0.021192979603952337,
+        "hi": 0.02705274063239542,
+        "n": 30
+      }
+    },
+    "delta": {
+      "recovered_rate": 0.0,
+      "recovery_time_recovered_only": {
+        "mean": null,
+        "lo": null,
+        "hi": null,
+        "n": 0
+      },
+      "pitch_error_b": {
+        "mean": 0.526166168319583,
+        "lo": 0.4358883280771385,
+        "hi": 0.6117580294308681,
+        "n": 30
+      }
+    }
+  }
+}

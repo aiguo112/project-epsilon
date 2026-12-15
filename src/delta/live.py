@@ -17,7 +17,7 @@ from delta.controller import CascadeController, Gains
 from delta.estimator import ResidualEstimator
 from delta.plant import Plant
 from delta.policy import DeltaPolicy
-from delta.reference import figure_eight, initial_state
+from delta.reference import figure_eight, hover_at, initial_state
 from delta.theta import Theta
 
 
@@ -30,10 +30,11 @@ def make_agent(mode: str, calib: dict):
         return DisturbanceObserver(float(calib["tau_dob"]), name=mode.upper())
     if mode == "b3":
         return RecursiveLeastSquares(float(calib["b3_forget"]))
+    scales = calib.get("scales", (1.0, 1.0, 1.0))
     if mode == "b4_linear":
-        return LinearResidual(float(calib["b4_lr"]), float(calib["b4_decay"]))
+        return LinearResidual(float(calib["b4_lr"]), float(calib["b4_decay"]), scales=scales)
     if mode == "b4_mlp":
-        return NeuralResidual(float(calib["b4_mlp_lr"]))
+        return NeuralResidual(float(calib["b4_mlp_lr"]), scales=scales)
     if mode == "b5":
         return ArchitecturalWrench(float(calib["tau_dob"]))
     if mode == "b6":
@@ -48,6 +49,10 @@ class Flight:
         self.calib = calib
         self.gains = gains
         self.oracle = oracle
+        self.backend = "analytical"
+        self.reference_mode = "figure8"
+        self.target = (0.0, 1.0)
+        self.schedule = None
         self.wind_x = 0.0
         self.wind_z = 0.0
         self.torque = 0.0
@@ -68,6 +73,9 @@ class Flight:
             "pitch_err": deque(maxlen=2500),
             "pred_err": deque(maxlen=2500),
             "effort": deque(maxlen=2500),
+            "u1": deque(maxlen=2500),
+            "u2": deque(maxlen=2500),
+            "thrust": deque(maxlen=2500),
             "action": deque(maxlen=2500),
         }
         self.diverged = False
@@ -79,7 +87,12 @@ class Flight:
         self._build()
 
     def _build(self) -> None:
-        self.plant = Plant(self.seed)
+        if self.backend == "mujoco":
+            from delta.mujoco_plant import MujocoPlant
+
+            self.plant = MujocoPlant(self.seed)
+        else:
+            self.plant = Plant(self.seed)
         self.plant.set_state(initial_state(0.0))
         self.y = self.plant.observe()
         self.control = CascadeController(self.gains)
@@ -137,8 +150,12 @@ class Flight:
     def step(self) -> None:
         if self.diverged:
             return
+        if self.schedule is not None:
+            self.schedule(self)
         self._push_plant()
-        ref = figure_eight(self.t)
+        ref = hover_at(*self.target) if self.reference_mode == "point" else figure_eight(self.t)
+        if hasattr(self.plant, "set_marker"):
+            self.plant.set_marker(ref.x, ref.z)
         if self.mode == "b6":
             if self.oracle is None:
                 raise RuntimeError("The oracle reference is supplied by the evaluation harness.")
@@ -148,7 +165,7 @@ class Flight:
             theta = self.agent.theta
             comp = self.agent.comp
             probe = self.agent.probe(self.t, float(self.y[2]), float(self.y[1] - ref.z))
-        u, _info = self.control.command(self.y, ref, theta, comp, probe)
+        u, info = self.control.command(self.y, ref, theta, comp, probe)
         self.y = self.plant.step(u)
         self.est.step(self.y, u, theta if self.mode != "delta" else self.agent.theta)
         if self.mode == "delta":
@@ -174,6 +191,9 @@ class Flight:
         self.history["pitch_err"].append(pitch)
         self.history["pred_err"].append(float(np.linalg.norm(self.est.delta)))
         self.history["effort"].append(float(u @ u))
+        self.history["u1"].append(float(u[0]))
+        self.history["u2"].append(float(u[1]))
+        self.history["thrust"].append(float(info["thrust"]))
         self.history["action"].append(action)
         if pos < 0.05 and pitch < np.deg2rad(3.0):
             self._recover_run += 1

@@ -61,6 +61,10 @@ TEST_SEEDS = tuple(range(100, 130))
 S1_DURATION = 20.0
 SWITCH_TIME = 10.0
 
+# Correction limits already enforced by the thrust and attitude command clips.
+COMP_ACCEL_LIMIT = 8.0
+COMP_ANG_LIMIT = 80.0
+
 # Divergence and recovery, pre-registered.
 DIVERGE_PITCH = np.deg2rad(45.0)
 DIVERGE_POS = 2.0

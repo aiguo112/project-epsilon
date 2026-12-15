@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from delta.config import H, I, M
+from delta.config import COMP_ACCEL_LIMIT, COMP_ANG_LIMIT, H, I, M
 from delta.theta import Theta
 
 
@@ -117,14 +117,28 @@ class RecursiveLeastSquares:
         return {"decision": "H6/H7", "action": "write-ratios", "theta": self.theta.as_dict(), "compensator": self.comp.copy()}
 
 
+def _limit(comp: np.ndarray) -> np.ndarray:
+    out = np.asarray(comp, dtype=float).copy()
+    out[0] = float(np.clip(out[0], -COMP_ACCEL_LIMIT, COMP_ACCEL_LIMIT))
+    out[1] = float(np.clip(out[1], -COMP_ACCEL_LIMIT, COMP_ACCEL_LIMIT))
+    out[2] = float(np.clip(out[2], -COMP_ANG_LIMIT, COMP_ANG_LIMIT))
+    return out
+
+
 class LinearResidual:
-    """B4 linear. One affine residual in command and attitude. Online, with decay."""
+    """B4 linear. One affine residual in command and attitude. Online, with decay.
+
+    Each channel uses its own lagged residual. A single vertical lag was being
+    applied to the yaw output, so a heave residual commanded a torque.
+    Channel scales are the calibration residual scales, not a test-seed fit.
+    """
 
     name = "B4-linear"
 
-    def __init__(self, lr: float, decay: float):
+    def __init__(self, lr: float, decay: float, scales=None):
         self.lr = float(lr)
         self.decay = float(decay)
+        self.scales = np.maximum(np.ones(3) if scales is None else np.asarray(scales[:3], dtype=float), 1e-3)
         self.theta = Theta()
         self.comp = np.zeros(3)
         self.w = np.zeros((3, 6))
@@ -136,20 +150,19 @@ class LinearResidual:
         self.w[:] = 0.0
         self.prev[:] = 0.0
 
-    def _feat(self, u, phi):
-        return np.array(
-            [1.0, float(u[0]), float(u[1]), np.sin(phi), np.cos(phi), float(self.prev[1])],
-            dtype=float,
-        )
-
     def update(self, delta, u, phi, rho):
-        feat = self._feat(u, phi)
-        pred = self.w @ feat
-        err = np.asarray(delta, dtype=float) - pred
-        self.w += self.lr * np.outer(err, feat) / (1.0 + float(feat @ feat))
-        self.w *= 1.0 - self.decay
-        self.comp = (self.w @ feat).copy()
-        self.prev = np.asarray(delta, dtype=float).copy()
+        raw = np.asarray(delta, dtype=float)
+        white = raw / self.scales
+        base = [1.0, float(u[0]), float(u[1]), float(np.sin(phi)), float(np.cos(phi))]
+        pred_w = np.zeros(3)
+        for i in range(3):
+            feat = np.array([*base, float(self.prev[i])], dtype=float)
+            pred_w[i] = float(self.w[i] @ feat)
+            err = float(white[i] - pred_w[i])
+            self.w[i] += self.lr * err * feat / (1.0 + float(feat @ feat))
+            self.w[i] *= 1.0 - self.decay
+        self.comp = _limit(pred_w * self.scales)
+        self.prev = white.copy()
         return self.theta, self.comp
 
     def probe(self, t, phi, alt_err):
@@ -174,9 +187,10 @@ class NeuralResidual:
 
     name = "B4-mlp"
 
-    def __init__(self, lr: float):
+    def __init__(self, lr: float, scales=None):
         self.lr = float(lr)
         self.wd = 1e-4
+        self.scales = np.maximum(np.ones(3) if scales is None else np.asarray(scales[:3], dtype=float), 1e-3)
         self.theta = Theta()
         self.comp = np.zeros(3)
         self.prev = np.zeros(3)
@@ -187,7 +201,8 @@ class NeuralResidual:
         rng = np.random.default_rng(0)
         self.w1 = rng.normal(0.0, np.sqrt(2.0 / 6.0), size=(32, 6))
         self.b1 = np.zeros(32)
-        self.w2 = rng.normal(0.0, np.sqrt(2.0 / 32.0), size=(3, 32))
+        # Output starts at zero so the residual correction begins at zero, matching the linear model.
+        self.w2 = np.zeros((3, 32))
         self.b2 = np.zeros(3)
 
     def reset(self):
@@ -198,23 +213,33 @@ class NeuralResidual:
         self._steps = 0
 
     def update(self, delta, u, phi, rho):
+        raw = np.asarray(delta, dtype=float)
+        white = raw / self.scales
+        # Lagged residuals are whitened. The loss is on the whitened residual so the
+        # yaw channel, whose raw unit is rad/s^2, does not dominate the shared hidden layer.
         x = np.array(
-            [float(u[0]), float(u[1]), np.sin(phi), np.cos(phi), float(self.prev[0]), float(self.prev[1])],
+            [
+                float(u[0]),
+                float(u[1]),
+                np.sin(phi),
+                np.cos(phi),
+                float(self.prev[1]),
+                float(self.prev[2]),
+            ],
             dtype=float,
         )
         z = self.w1 @ x + self.b1
         h = np.tanh(z)
         y = self.w2 @ h + self.b2
-        target = np.asarray(delta, dtype=float)
-        dy = (2.0 / 3.0) * (y - target)
+        dy = (2.0 / 3.0) * (y - white)
         dh = self.w2.T @ dy
         dz = dh * (1.0 - h * h)
         self.w2 -= self.lr * (np.outer(dy, h) + self.wd * self.w2)
         self.b2 -= self.lr * dy
         self.w1 -= self.lr * (np.outer(dz, x) + self.wd * self.w1)
         self.b1 -= self.lr * dz
-        self.comp = y.copy()
-        self.prev = target.copy()
+        self.comp = _limit(y * self.scales)
+        self.prev = white.copy()
         self._steps += 1
         return self.theta, self.comp
 

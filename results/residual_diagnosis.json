@@ -1,0 +1,100 @@
+{
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "linear": [
+    {
+      "seed": 0,
+      "diverged": false,
+      "rmse_b": 0.012709980154891012
+    },
+    {
+      "seed": 1,
+      "diverged": false,
+      "rmse_b": 0.013061922994026143
+    },
+    {
+      "seed": 2,
+      "diverged": false,
+      "rmse_b": 0.012707631994359272
+    },
+    {
+      "seed": 3,
+      "diverged": false,
+      "rmse_b": 0.017810822472425422
+    },
+    {
+      "seed": 4,
+      "diverged": false,
+      "rmse_b": 0.01352214276362787
+    },
+    {
+      "seed": 5,
+      "diverged": false,
+      "rmse_b": 0.01290689162235624
+    },
+    {
+      "seed": 6,
+      "diverged": false,
+      "rmse_b": 0.013532593632418148
+    },
+    {
+      "seed": 7,
+      "diverged": false,
+      "rmse_b": 0.013539591738909807
+    }
+  ],
+  "mlp": [
+    {
+      "seed": 0,
+      "diverged": true,
+      "rmse_b": 2.0
+    },
+    {
+      "seed": 1,
+      "diverged": true,
+      "rmse_b": 2.0
+    },
+    {
+      "seed": 2,
+      "diverged": true,
+      "rmse_b": 2.0
+    },
+    {
+      "seed": 3,
+      "diverged": true,
+      "rmse_b": 2.0
+    },
+    {
+      "seed": 4,
+      "diverged": true,
+      "rmse_b": 2.0
+    },
+    {
+      "seed": 5,
+      "diverged": true,
+      "rmse_b": 2.0
+    },
+    {
+      "seed": 6,
+      "diverged": true,
+      "rmse_b": 2.0
+    },
+    {
+      "seed": 7,
+      "diverged": true,
+      "rmse_b": 2.0
+    }
+  ],
+  "linear_divergence_rate": 0.0,
+  "mlp_divergence_rate": 1.0,
+  "registered_result": "Unchanged. See results/registered.",
+  "conclusion": "The linear residual previously applied the lagged vertical residual to the yaw output. That cross-coupling was an implementation defect. With a separate lag for each channel, the calibration residual scales, and the existing actuator clip, the linear model does not diverge on calibration seeds 0-7 (divergence rate 0.00). The neural residual now starts at zero correction, trains on those same scales, and clips its command to the actuator limits. At the learning rate frozen during calibration it still diverges on those seeds (divergence rate 1.00). That remaining divergence is a limitation of the shared network at the frozen learning rate. The registered test-seed NO-GO was not recomputed and was not replaced."
+}

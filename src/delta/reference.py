@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from delta.config import G
+
 
 @dataclass(frozen=True)
 class Reference:
@@ -27,7 +29,13 @@ def figure_eight(t: float) -> Reference:
     vz = az_amp * 2.0 * omega * np.cos(2.0 * omega * t)
     ax = -ax_amp * omega**2 * np.sin(omega * t)
     az = -az_amp * 4.0 * omega**2 * np.sin(2.0 * omega * t)
-    return Reference(float(x), float(z), float(vx), float(vz), float(ax), float(az), 0.0)
+    # Pitch the acceleration requires. A zero reference made |pitch| exceed 3° on a perfect track.
+    phi = float(np.arctan2(-ax, az + G))
+    return Reference(float(x), float(z), float(vx), float(vz), float(ax), float(az), phi)
+
+
+def hover_at(x: float, z: float) -> Reference:
+    return Reference(float(x), float(z), 0.0, 0.0, 0.0, 0.0, 0.0)
 
 
 def initial_state(t: float = 0.0) -> np.ndarray:

@@ -59,10 +59,11 @@ def _agent(mode: str, calib: dict):
         return DisturbanceObserver(calib["tau_dob"], name=mode.upper())
     if mode == "b3":
         return RecursiveLeastSquares(calib["b3_forget"])
+    scales = calib.get("scales", (1.0, 1.0, 1.0))
     if mode == "b4_linear":
-        return LinearResidual(calib["b4_lr"], calib["b4_decay"])
+        return LinearResidual(calib["b4_lr"], calib["b4_decay"], scales=scales)
     if mode == "b4_mlp":
-        return NeuralResidual(calib["b4_mlp_lr"])
+        return NeuralResidual(calib["b4_mlp_lr"], scales=scales)
     if mode == "b5":
         # Same calibrated wrench filter as B1. A second time constant would be an unregistered handicap.
         return ArchitecturalWrench(calib["tau_dob"])
