@@ -1,0 +1,16 @@
+{
+  "decision": "NO-GO",
+  "gate3": {
+    "stage_b_rmse_delta": 1.1486735116219926,
+    "stage_b_rmse_b4_linear": 1.8450656956846552,
+    "stage_b_rmse_b4_mlp": 1.9971868866315403,
+    "stage_b_rmse_b5": 0.013163244441487322,
+    "divergence_delta": 0.6666666666666666,
+    "divergence_b1": 0.0,
+    "beats_b4": true,
+    "beats_b5": false,
+    "divergence_ok": false,
+    "passed": false
+  },
+  "gates_1_2_4_5": "not run"
+}

@@ -1,0 +1,214 @@
+"""Interactive flight. The view may read the plant record. The policy never does."""
+
+from collections import deque
+
+import numpy as np
+
+from delta.baselines import (
+    ArchitecturalWrench,
+    DisturbanceObserver,
+    FixedNominal,
+    LinearResidual,
+    NeuralResidual,
+    RecursiveLeastSquares,
+)
+from delta.config import H, I, M, NOISE_STD
+from delta.controller import CascadeController, Gains
+from delta.estimator import ResidualEstimator
+from delta.plant import Plant
+from delta.policy import DeltaPolicy
+from delta.reference import figure_eight, initial_state
+from delta.theta import Theta
+
+
+def make_agent(mode: str, calib: dict):
+    if mode == "delta":
+        return DeltaPolicy(calib, probe=True)
+    if mode == "b0":
+        return FixedNominal()
+    if mode in ("b1", "b2"):
+        return DisturbanceObserver(float(calib["tau_dob"]), name=mode.upper())
+    if mode == "b3":
+        return RecursiveLeastSquares(float(calib["b3_forget"]))
+    if mode == "b4_linear":
+        return LinearResidual(float(calib["b4_lr"]), float(calib["b4_decay"]))
+    if mode == "b4_mlp":
+        return NeuralResidual(float(calib["b4_mlp_lr"]))
+    if mode == "b5":
+        return ArchitecturalWrench(float(calib["tau_dob"]))
+    if mode == "b6":
+        return FixedNominal()
+    raise KeyError(mode)
+
+
+class Flight:
+    def __init__(self, mode: str, seed: int, calib: dict, gains: Gains, oracle=None):
+        self.mode = mode
+        self.seed = int(seed)
+        self.calib = calib
+        self.gains = gains
+        self.oracle = oracle
+        self.wind_x = 0.0
+        self.wind_z = 0.0
+        self.torque = 0.0
+        self.payload = float(M)
+        self.motor = 1.0
+        self.bias = 0.0
+        self.noise_scale = 1.0
+        self.sensor_delay = 0
+        self.act_delay = 0
+        self.history: dict[str, deque] = {
+            "t": deque(maxlen=2500),
+            "x": deque(maxlen=2500),
+            "z": deque(maxlen=2500),
+            "phi": deque(maxlen=2500),
+            "rx": deque(maxlen=2500),
+            "rz": deque(maxlen=2500),
+            "pos_err": deque(maxlen=2500),
+            "pitch_err": deque(maxlen=2500),
+            "pred_err": deque(maxlen=2500),
+            "effort": deque(maxlen=2500),
+            "action": deque(maxlen=2500),
+        }
+        self.diverged = False
+        self.events = 0
+        self.recover_t = None
+        self._recover_run = 0
+        self._disturbance_time = 0.0
+        self.t = 0.0
+        self._build()
+
+    def _build(self) -> None:
+        self.plant = Plant(self.seed)
+        self.plant.set_state(initial_state(0.0))
+        self.y = self.plant.observe()
+        self.control = CascadeController(self.gains)
+        self.control.reset(self.y)
+        self.est = ResidualEstimator()
+        self.est.reset(self.y)
+        self.agent = make_agent(self.mode, self.calib)
+        if hasattr(self.agent, "reset"):
+            self.agent.reset()
+        if self.mode == "delta":
+            self.agent.phases = np.random.default_rng(50_000 + self.seed).uniform(0.0, 2.0 * np.pi, size=4)
+        self._push_plant()
+
+    def reset(self) -> None:
+        self.t = 0.0
+        self.diverged = False
+        self.events = 0
+        self.recover_t = None
+        self._recover_run = 0
+        self._disturbance_time = 0.0
+        for key in self.history:
+            self.history[key].clear()
+        self._build()
+
+    def clear_disturbance(self) -> None:
+        self.wind_x = 0.0
+        self.wind_z = 0.0
+        self.torque = 0.0
+        self.payload = float(M)
+        self.motor = 1.0
+        self.bias = 0.0
+        self.noise_scale = 1.0
+        self.sensor_delay = 0
+        self.act_delay = 0
+        self._disturbance_time = self.t
+        self.recover_t = None
+        self._recover_run = 0
+        self._push_plant()
+
+    def _push_plant(self) -> None:
+        self.plant.m = float(self.payload)
+        self.plant.inertia = float(I)
+        self.plant.alpha[:] = float(self.motor)
+        self.plant.wrench[:] = 0.0
+        self.plant.wrench[0] = float(self.wind_x)
+        self.plant.wrench[1] = float(self.wind_z)
+        self.plant.wrench[2] = float(self.torque)
+        self.plant.bias[:] = 0.0
+        self.plant.bias[0] = float(self.bias)
+        self.plant.bias[1] = float(self.bias)
+        self.plant.sensor_delay = int(self.sensor_delay)
+        self.plant.act_delay = int(self.act_delay)
+        self.plant.noise_std = NOISE_STD * float(self.noise_scale)
+
+    def step(self) -> None:
+        if self.diverged:
+            return
+        self._push_plant()
+        ref = figure_eight(self.t)
+        if self.mode == "b6":
+            if self.oracle is None:
+                raise RuntimeError("The oracle reference is supplied by the evaluation harness.")
+            theta, comp = self.oracle(self.plant)
+            probe = np.zeros(2)
+        else:
+            theta = self.agent.theta
+            comp = self.agent.comp
+            probe = self.agent.probe(self.t, float(self.y[2]), float(self.y[1] - ref.z))
+        u, _info = self.control.command(self.y, ref, theta, comp, probe)
+        self.y = self.plant.step(u)
+        self.est.step(self.y, u, theta if self.mode != "delta" else self.agent.theta)
+        if self.mode == "delta":
+            self.agent.observe_sample(self.est.delta, self.est.rho, u, float(self.y[2]))
+            self.agent.maybe_update()
+            self.agent.compensation(self.est.delta)
+            action = self.agent.action
+            if self.agent.last_write != "none" and self.agent._since == 0:
+                self.events += 1
+        else:
+            self.agent.update(self.est.delta, u, float(self.y[2]), self.est.rho)
+            action = self.agent.snapshot()["action"]
+        truth = self.plant.hidden()["x"]
+        pos = float(np.hypot(truth[0] - ref.x, truth[1] - ref.z))
+        pitch = abs(float(truth[2] - ref.phi))
+        self.history["t"].append(self.t)
+        self.history["x"].append(float(truth[0]))
+        self.history["z"].append(float(truth[1]))
+        self.history["phi"].append(float(truth[2]))
+        self.history["rx"].append(ref.x)
+        self.history["rz"].append(ref.z)
+        self.history["pos_err"].append(pos)
+        self.history["pitch_err"].append(pitch)
+        self.history["pred_err"].append(float(np.linalg.norm(self.est.delta)))
+        self.history["effort"].append(float(u @ u))
+        self.history["action"].append(action)
+        if pos < 0.05 and pitch < np.deg2rad(3.0):
+            self._recover_run += 1
+            if self.recover_t is None and self._recover_run * H >= 2.0:
+                self.recover_t = self.t - self._disturbance_time
+        else:
+            self._recover_run = 0
+        if pos > 2.0 or abs(float(truth[2])) > np.deg2rad(45.0):
+            self.diverged = True
+        self.t += H
+
+    def pose(self) -> dict:
+        truth = self.plant.hidden()["x"]
+        return {"x": float(truth[0]), "z": float(truth[1]), "phi": float(truth[2]), "t": self.t}
+
+    def monitor(self) -> dict:
+        if self.mode == "delta":
+            return self.agent.monitor(self.est)
+        snap = self.agent.snapshot()
+        return {
+            "rho": self.est.rho.copy(),
+            "delta": self.est.delta.copy(),
+            "r": self.est.r.copy(),
+            "scores": {},
+            "sigmas": {},
+            "equivalence": snap.get("decision", self.mode),
+            "decision": snap.get("decision", self.mode),
+            "ambiguous": False,
+            "action": snap.get("action", ""),
+            "theta": snap.get("theta", Theta().as_dict()),
+            "compensator": np.asarray(snap.get("compensator", self.agent.comp), dtype=float).copy(),
+            "dob": np.asarray(self.agent.comp, dtype=float).copy(),
+            "wrench_hat": np.zeros(3),
+            "excitation": 0.0,
+            "sigma_min": float(self.calib.get("sigma_min", 0.0)),
+            "probe_withheld": False,
+            "last_write": "none",
+        }

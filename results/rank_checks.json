@@ -1,0 +1,28 @@
+{
+  "scalar_kernel": {
+    "max_abs_deviation": 2.220446049250313e-16,
+    "passed": true
+  },
+  "thrust_mass_slope": {
+    "slope_shared_alpha": 23.33333333333334,
+    "slope_equivalent_mass": 23.33333333333334,
+    "slope_different_ratio": 16.66666666666667,
+    "equivalent_abs_diff": 0.0,
+    "distinct_abs_diff": 6.666666666666668,
+    "passed": true
+  },
+  "multiplicative_versus_additive": {
+    "rank_two_thrusts": 2,
+    "rank_one_thrust": 1,
+    "single_level_abs_diff": 1.5543122344752192e-15,
+    "gain_varies_with_thrust": 0.3924000000000003,
+    "additive_varies_with_thrust": 1.5700924586837752e-16,
+    "passed": true
+  },
+  "nominal_accel_matches_derivative": {
+    "accel_abs_err": 0.0,
+    "state_step_norm": 0.6769231432021178,
+    "passed": true
+  },
+  "passed": true
+}
