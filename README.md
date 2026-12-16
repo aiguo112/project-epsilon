@@ -1,5 +1,8 @@
 # DELTA — Physical Intelligence Lab
 
+> **Demonstration tool.** The registered S1 benchmark decision is **NO-GO**: Delta did not beat the calibrated baseline, and this project makes no research claim. The decision is recorded in [results/registered/gates.json](results/registered/gates.json).
+
+
 ## Install
 
 From this directory:

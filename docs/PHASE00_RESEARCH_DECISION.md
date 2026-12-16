@@ -2,6 +2,8 @@
 
 Project Delta. Audit date: 2026-12-15.
 
+> Note (2026-12-16): the CONDITIONAL GO below was the Phase 00 audit decision. It was later superseded by the registered S1 benchmark, whose decision is **NO-GO** (see [../results/registered/gates.json](../results/registered/gates.json)).
+
 ## Decision
 
 **CONDITIONAL GO.**
