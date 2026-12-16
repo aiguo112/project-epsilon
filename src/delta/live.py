@@ -51,6 +51,7 @@ class Flight:
         self.oracle = oracle
         self.backend = "analytical"
         self.reference_mode = "figure8"
+        self.start_at_rest = False
         self.target = (0.0, 1.0)
         self.schedule = None
         self.wind_x = 0.0
@@ -77,6 +78,19 @@ class Flight:
             "u2": deque(maxlen=2500),
             "thrust": deque(maxlen=2500),
             "action": deque(maxlen=2500),
+            "pred_x": deque(maxlen=2500),
+            "pred_z": deque(maxlen=2500),
+            "pred_phi": deque(maxlen=2500),
+            "obs_x": deque(maxlen=2500),
+            "obs_z": deque(maxlen=2500),
+            "obs_phi": deque(maxlen=2500),
+            "res_x": deque(maxlen=2500),
+            "res_z": deque(maxlen=2500),
+            "res_phi": deque(maxlen=2500),
+            "comp_x": deque(maxlen=2500),
+            "comp_z": deque(maxlen=2500),
+            "comp_phi": deque(maxlen=2500),
+            "decision": deque(maxlen=2500),
         }
         self.diverged = False
         self.events = 0
@@ -84,6 +98,11 @@ class Flight:
         self._recover_run = 0
         self._disturbance_time = 0.0
         self.t = 0.0
+        self.last_comp = np.zeros(3)
+        self.events_log = []
+        self._last_logged = None
+        self.sat_steps = 0
+        self.steps = 0
         self._build()
 
     def _build(self) -> None:
@@ -93,7 +112,10 @@ class Flight:
             self.plant = MujocoPlant(self.seed)
         else:
             self.plant = Plant(self.seed)
-        self.plant.set_state(initial_state(0.0))
+        if self.start_at_rest and self.reference_mode == "point":
+            self.plant.set_state(np.array([self.target[0], self.target[1], 0.0, 0.0, 0.0, 0.0]))
+        else:
+            self.plant.set_state(initial_state(0.0))
         self.y = self.plant.observe()
         self.control = CascadeController(self.gains)
         self.control.reset(self.y)
@@ -113,6 +135,10 @@ class Flight:
         self.recover_t = None
         self._recover_run = 0
         self._disturbance_time = 0.0
+        self.events_log = []
+        self._last_logged = None
+        self.sat_steps = 0
+        self.steps = 0
         for key in self.history:
             self.history[key].clear()
         self._build()
@@ -166,7 +192,11 @@ class Flight:
             comp = self.agent.comp
             probe = self.agent.probe(self.t, float(self.y[2]), float(self.y[1] - ref.z))
         u, info = self.control.command(self.y, ref, theta, comp, probe)
+        self.last_comp = np.asarray(comp, dtype=float).copy()
         self.y = self.plant.step(u)
+        self.steps += 1
+        if np.any(u <= 0.0) or np.any(u >= 1.0):
+            self.sat_steps += 1
         self.est.step(self.y, u, theta if self.mode != "delta" else self.agent.theta)
         if self.mode == "delta":
             self.agent.observe_sample(self.est.delta, self.est.rho, u, float(self.y[2]))
@@ -195,6 +225,27 @@ class Flight:
         self.history["u2"].append(float(u[1]))
         self.history["thrust"].append(float(info["thrust"]))
         self.history["action"].append(action)
+        xhat = np.asarray(self.est.xhat, dtype=float)
+        self.history["pred_x"].append(float(xhat[0]))
+        self.history["pred_z"].append(float(xhat[1]))
+        self.history["pred_phi"].append(float(xhat[2]))
+        self.history["obs_x"].append(float(self.y[0]))
+        self.history["obs_z"].append(float(self.y[1]))
+        self.history["obs_phi"].append(float(self.y[2]))
+        self.history["res_x"].append(float(self.est.delta[0]))
+        self.history["res_z"].append(float(self.est.delta[1]))
+        self.history["res_phi"].append(float(self.est.delta[2]))
+        applied = np.asarray(comp, dtype=float)
+        self.history["comp_x"].append(float(applied[0]))
+        self.history["comp_z"].append(float(applied[1]))
+        self.history["comp_phi"].append(float(applied[2]))
+        label = self.decision_label()
+        self.history["decision"].append(label)
+        if label != self._last_logged:
+            self.events_log.append((round(self.t, 2), label))
+            self._last_logged = label
+            if len(self.events_log) > 200:
+                del self.events_log[:50]
         if pos < 0.05 and pitch < np.deg2rad(3.0):
             self._recover_run += 1
             if self.recover_t is None and self._recover_run * H >= 2.0:
@@ -204,6 +255,12 @@ class Flight:
         if pos > 2.0 or abs(float(truth[2])) > np.deg2rad(45.0):
             self.diverged = True
         self.t += H
+
+    def decision_label(self) -> str:
+        if self.mode == "delta":
+            return f"{self.agent.decision} / {self.agent.equivalence} / {self.agent.action}"
+        snap = self.agent.snapshot()
+        return f"{snap.get('decision', self.mode)} / {snap.get('action', '')}"
 
     def pose(self) -> dict:
         truth = self.plant.hidden()["x"]

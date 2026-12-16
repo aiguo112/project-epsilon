@@ -1,0 +1,81 @@
+{
+  "label": "Explanation of the corrected recovery table. Registered results are unchanged.",
+  "explanations": [
+    "Registered recovery was zero for every controller, including the oracle, because pitch error was scored as the absolute pitch. The figure-eight requires a pitch beyond 3 degrees during part of each lap, so the 2-second hold never completed.",
+    "The corrected score measures pitch against the pitch required by the reference acceleration. With that definition the fixed controller and recursive least squares recover on 30 of 30 test seeds, the oracle on 29, and the disturbance observer and architectural wrench on 25.",
+    "Delta stays at 0.00 after the correction because of its own behaviour, not the metric. It diverged on 20 of 30 test seeds. On the other 10 seeds its stage-B position RMSE is 0.063 to 0.095 m, above the 0.05 m recovery threshold, and its mean stage-B pitch error is 8.9 to 16.2 degrees, above the 3 degree threshold.",
+    "The linear and neural residual controllers are absent from the corrected table because the residual implementation was repaired after the registered runs. The corrected run checks that position RMSE still matches results/registered for every seed, and the repaired linear residual no longer reproduces its registered trajectories, so the run stopped with: Position RMSE moved for b4_linear seed 100. This run must not change tracking. Both residual rows were left out rather than mixing repaired controllers into a table tied to the registered runs.",
+    "The repaired residual controllers were evaluated here only on calibration seeds 0-7. They were not re-scored on test seeds 100-129, and no parameter was tuned."
+  ],
+  "calibration_seed_check": {
+    "label": "Repaired residual controllers and references on calibration seeds 0-7, corrected recovery definition, S1 schedule. Diagnostic only; not a registered result.",
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "rows": [
+      {
+        "controller": "b0",
+        "recovered_rate": 1.0,
+        "divergence_rate": 0.0,
+        "stage_b_rmse_mean": 0.04256596674430674,
+        "stage_b_pitch_error_deg_mean": 1.3321310001810043
+      },
+      {
+        "controller": "b1",
+        "recovered_rate": 0.625,
+        "divergence_rate": 0.0,
+        "stage_b_rmse_mean": 0.013269030792620557,
+        "stage_b_pitch_error_deg_mean": 2.2389368528567695
+      },
+      {
+        "controller": "b3",
+        "recovered_rate": 1.0,
+        "divergence_rate": 0.0,
+        "stage_b_rmse_mean": 0.04023854691900329,
+        "stage_b_pitch_error_deg_mean": 1.1482096956204098
+      },
+      {
+        "controller": "b4_linear",
+        "recovered_rate": 0.75,
+        "divergence_rate": 0.0,
+        "stage_b_rmse_mean": 0.009107686429844091,
+        "stage_b_pitch_error_deg_mean": 2.240583778825125
+      },
+      {
+        "controller": "b4_mlp",
+        "recovered_rate": 0.0,
+        "divergence_rate": 1.0,
+        "stage_b_rmse_mean": 2.0,
+        "stage_b_pitch_error_deg_mean": 45.00000000000002
+      },
+      {
+        "controller": "b5",
+        "recovered_rate": 0.625,
+        "divergence_rate": 0.0,
+        "stage_b_rmse_mean": 0.013269030792620557,
+        "stage_b_pitch_error_deg_mean": 2.2389368528567695
+      },
+      {
+        "controller": "delta",
+        "recovered_rate": 0.0,
+        "divergence_rate": 0.75,
+        "stage_b_rmse_mean": 1.1790466340314487,
+        "stage_b_pitch_error_deg_mean": 31.011499638817924
+      },
+      {
+        "controller": "b6",
+        "recovered_rate": 0.875,
+        "divergence_rate": 0.0,
+        "stage_b_rmse_mean": 0.006353752454118788,
+        "stage_b_pitch_error_deg_mean": 1.3600234473745307
+      }
+    ]
+  }
+}
