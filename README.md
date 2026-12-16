@@ -36,3 +36,13 @@ This runs the analytical rank checks, calibration on seeds 0–7, and the S1 tes
 ```
 .\.venv\Scripts\python.exe -m pytest
 ```
+
+## Screenshots
+
+![Running comparison, disturbance observer against fixed nominal](docs/screenshots/02_running_comparison.png)
+
+![Controller comparison challenge, disturbance observer against Delta](docs/screenshots/05_controller_challenge.png)
+
+![Motor effectiveness loss](docs/screenshots/17_motor_scenario.png)
+
+![Registered benchmark page, NO-GO](docs/screenshots/14_registered_benchmark.png)
